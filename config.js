@@ -1,4 +1,4 @@
 window.FAMILY_CONFIG = {
-  url: '',
-  publishableKey: '',
+  url: 'https://taoqkmtlxiwayblyrdke.supabase.co',
+  publishableKey: 'sb_publishable_7D8krEkmEskH06wwEOVZHA_Kwz1QL24',
 };
