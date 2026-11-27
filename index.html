@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>가족스타그램</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="manifest" href="app.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+  <header class="top"><div class="top-inner">
+    <a class="logo" href="#feed"><span class="mark" aria-hidden="true">✿</span> 가족스타그램</a>
+    <div class="account-actions">
+      <button type="button" class="plain" id="refresh-family" hidden>새로고침</button>
+      <button type="button" class="plain" id="sign-out" hidden>로그아웃</button>
+    </div>
+  </div></header>
+  <section id="account" class="account-panel">
+    <h1>가족스타그램</h1>
+    <p id="account-feedback" role="status">계정을 확인하는 중…</p>
+    <form id="sign-in" hidden>
+      <label>이메일<input type="email" name="email" autocomplete="username" required></label>
+      <label>비밀번호<input type="password" name="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">로그인</button>
+    </form>
+  </section>
+  <p id="account-action-feedback" role="status"></p>
+  <div class="layout" id="family-layout" hidden>
+    <aside>
+      <nav aria-label="앨범 메뉴">
+        <a href="#feed" data-view="feed"><span aria-hidden="true">⌂</span> 피드</a>
+        <button type="button" id="add"><span aria-hidden="true">＋</span> 올리기</button>
+        <a href="#mine" data-view="mine"><span aria-hidden="true">◉</span> 내 게시물</a>
+      </nav>
+      <button id="reset" hidden></button>
+    </aside>
+    <main id="main">
+      <section id="family-strip" aria-label="이번 주 달력"></section>
+      <div class="intro"><div><h1 id="title">가족 피드</h1><p id="subtitle">우리 가족의 하루를 한 장씩.</p></div></div>
+      <section id="profile" hidden aria-label="프로필">
+        <span class="profile-avatar" id="profile-avatar" aria-hidden="true"></span>
+        <div><h2 id="profile-name"></h2><p id="profile-count"></p></div>
+      </section>
+      <p id="notice" role="status" hidden></p>
+      <div id="posts"></div>
+    </main>
+  </div>
+  <input type="file" id="file" accept="image/*,video/*" hidden>
+  <dialog id="compose" aria-labelledby="compose-title">
+    <form id="upload">
+      <div class="dialog-head"><h2 id="compose-title">새 게시물</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
+      <div id="file-preview"></div>
+      <label>게시물 본문 <textarea id="caption" maxlength="1000" rows="3"></textarea></label>
+      <p id="upload-error" class="error" role="status"></p>
+      <button class="primary" type="submit">앨범에 올리기</button>
+    </form>
+  </dialog>
+  <dialog id="post-detail" aria-labelledby="post-detail-title">
+    <div class="dialog-head"><h2 id="post-detail-title">게시물 상세</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
+    <div id="post-detail-body"></div>
+  </dialog>
+  <dialog id="video-player" aria-labelledby="video-player-title">
+    <div class="dialog-head"><h2 id="video-player-title">동영상</h2><button class="plain close" type="button" aria-label="동영상 닫기" data-close>×</button></div>
+    <div id="video-player-body"></div>
+  </dialog>
+  <template id="card">
+    <article class="card">
+      <header class="byline"><a class="profile-link"><span class="avatar" aria-hidden="true"></span><strong class="author"></strong></a><time></time><button class="plain remove" type="button" hidden>삭제</button></header>
+      <div class="media"></div>
+      <div class="card-bottom">
+        <div class="reactions">
+          <button class="like" type="button" aria-pressed="false"></button>
+          <button class="comment-toggle" type="button" aria-expanded="false"></button>
+        </div>
+        <p class="caption"></p>
+        <section class="comments" aria-label="댓글" hidden>
+          <div class="comment-list"></div>
+          <form class="comment-form"><input aria-label="댓글 내용" placeholder="댓글 남기기" maxlength="500" required><button class="primary">등록</button></form>
+        </section>
+      </div>
+    </article>
+  </template>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="config.js"></script>
+  <script defer src="backend.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
