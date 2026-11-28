@@ -3,6 +3,8 @@
 window.FAMILY_BACKEND = (() => {
   const get = (id) => document.getElementById(id);
   const config = window.FAMILY_CONFIG;
+  const loginIdPattern = /^[a-z0-9][a-z0-9_-]{2,23}$/;
+  const loginDomain = 'taoqkmtlxiwayblyrdke.supabase.co';
   const mediaTypes = new Map([
     ['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp'], ['image/gif', 'gif'],
     ['video/mp4', 'mp4'], ['video/webm', 'webm'], ['video/quicktime', 'mov'],
@@ -12,6 +14,8 @@ window.FAMILY_BACKEND = (() => {
   let member;
   let applyPosts;
   const storage = () => client.storage.from('family-media');
+  const toLoginId = (value) => value.trim().toLowerCase();
+  const authAddress = (loginId) => loginId + '@' + loginDomain;
 
   async function unwrap(request) {
     const { data, error } = await request;
@@ -87,13 +91,15 @@ window.FAMILY_BACKEND = (() => {
       try {
         const pending = await unwrap(client.rpc('pending_family_signups'));
         approvalFeedback.textContent = pending.length
-          ? '가입자에게 직접 확인한 뒤 승인해 주세요. 입력한 이메일은 인증되지 않았습니다.'
+          ? '가입자에게 직접 확인한 뒤 승인해 주세요.'
           : '대기 중인 가입 신청이 없습니다.';
         for (const request of pending) {
           const row = document.createElement('li');
           const identity = document.createElement('span');
           const approve = document.createElement('button');
-          identity.textContent = (request.requested_name || '이름 미입력') + ' · ' + request.email;
+          const suffix = '@' + loginDomain;
+          const loginId = request.email.endsWith(suffix) ? request.email.slice(0, -suffix.length) : '이전 방식 계정';
+          identity.textContent = (request.requested_name || '이름 미입력') + ' · ' + loginId;
           approve.type = 'button';
           approve.className = 'primary';
           approve.textContent = '승인';
@@ -161,8 +167,13 @@ window.FAMILY_BACKEND = (() => {
       event.preventDefault();
       const submit = signup.querySelector('button');
       const displayName = signup.elements.displayName.value.trim();
+      const loginId = toLoginId(signup.elements.loginId.value);
       if (!displayName) {
         feedback.textContent = '표시 이름을 입력해 주세요.';
+        return;
+      }
+      if (!loginIdPattern.test(loginId)) {
+        feedback.textContent = '아이디는 영문이나 숫자로 시작하고 3~24자로 입력해 주세요.';
         return;
       }
       submit.disabled = true;
@@ -170,7 +181,7 @@ window.FAMILY_BACKEND = (() => {
       feedback.textContent = '가입을 요청하는 중…';
       try {
         const { session } = await unwrap(client.auth.signUp({
-          email: signup.elements.email.value.trim(),
+          email: authAddress(loginId),
           password: signup.elements.password.value,
           options: { data: { display_name: displayName } },
         }));
@@ -178,9 +189,9 @@ window.FAMILY_BACKEND = (() => {
         await openSession(session);
         if (!session) feedback.textContent = '가입 처리 상태를 확인할 수 없어요. 로그인해 보거나 관리자에게 문의해 주세요.';
       } catch (error) {
-        feedback.textContent = error.code === 'signup_disabled'
-          ? '현재 가입 접수를 준비 중이에요.'
-          : '가입하지 못했어요. 이메일과 비밀번호를 확인하고 다시 시도해 주세요.';
+        if (error.code === 'signup_disabled') feedback.textContent = '현재 가입 접수를 준비 중이에요.';
+        else if (['user_already_exists', 'email_exists'].includes(error.code)) feedback.textContent = '이미 사용 중인 아이디예요.';
+        else feedback.textContent = '가입하지 못했어요. 아이디와 비밀번호를 확인하고 다시 시도해 주세요.';
       } finally {
         submit.disabled = false;
         toggleSignup.disabled = false;
@@ -192,13 +203,15 @@ window.FAMILY_BACKEND = (() => {
       signIn.disabled = true;
       feedback.textContent = '로그인 중…';
       try {
+        const loginId = toLoginId(form.elements.loginId.value);
+        if (!loginIdPattern.test(loginId)) throw new Error('Invalid login ID');
         const { session } = await unwrap(client.auth.signInWithPassword({
-          email: form.elements.email.value.trim(), password: form.elements.password.value,
+          email: authAddress(loginId), password: form.elements.password.value,
         }));
         form.reset();
         await openSession(session);
       } catch {
-        feedback.textContent = '로그인하지 못했어요. 이메일과 비밀번호를 확인해 주세요.';
+        feedback.textContent = '로그인하지 못했어요. 아이디와 비밀번호를 확인해 주세요.';
       } finally { signIn.disabled = false; }
     };
     logout.onclick = async () => {
