@@ -13,6 +13,7 @@ window.FAMILY_BACKEND = (() => {
   let client;
   let member;
   let applyPosts;
+  let refreshPending;
   const storage = () => client.storage.from('family-media');
   const toLoginId = (value) => value.trim().toLowerCase();
   const authAddress = (loginId) => loginId + '@' + loginDomain;
@@ -37,13 +38,14 @@ window.FAMILY_BACKEND = (() => {
 
   async function refresh() {
     const [posts, comments, likes] = await Promise.all([
-      rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members!posts_author_id_fkey(display_name)', 'created_at', 'id'),
+      rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members!posts_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
       rows('comments', 'id,post_id,body,members!comments_author_id_fkey(display_name)', 'created_at', 'id'),
       rows('likes', 'post_id,member_id', 'post_id', 'member_id'),
     ]);
     const mapped = new Map(posts.map((post) => [post.id, {
       id: post.id, authorId: post.author_id, author: post.members.display_name, own: post.author_id === member.id,
       date: post.created_at, caption: post.caption, mediaPath: post.media_path, kind: post.media_kind,
+      avatarPath: post.members.avatar_path,
       comments: [], liked: false, likes: 0,
     }]));
     for (const comment of comments) {
@@ -142,7 +144,7 @@ window.FAMILY_BACKEND = (() => {
         const admin = typeof client.rpc === 'function'
           ? await unwrap(client.rpc('is_family_admin')).catch(() => false) : false;
         manage.hidden = !admin;
-        member = await unwrap(client.from('members').select('id,display_name').eq('id', session.user.id).maybeSingle());
+        member = await unwrap(client.from('members').select('id,display_name,avatar_path').eq('id', session.user.id).maybeSingle());
         if (!member) {
           feedback.textContent = '관리자 승인 대기 중입니다. 승인되면 가족 게시물을 볼 수 있어요.';
           checkApproval.hidden = false;
@@ -225,14 +227,7 @@ window.FAMILY_BACKEND = (() => {
         else feedback.textContent = '로그아웃하지 못했어요.';
       } finally { logout.disabled = false; }
     };
-    reload.onclick = async () => {
-      reload.disabled = true;
-      const status = get('account-action-feedback');
-      status.textContent = '불러오는 중…';
-      try { await refresh(); status.textContent = ''; }
-      catch { status.textContent = '피드를 새로고침하지 못했어요.'; }
-      finally { reload.disabled = false; }
-    };
+    reload.onclick = refreshFeed;
     try {
       const { session } = await unwrap(client.auth.getSession());
       await openSession(session);
@@ -241,16 +236,61 @@ window.FAMILY_BACKEND = (() => {
     }
   }
 
-  async function media(path) {
-    const saved = signed.get(path);
+  async function refreshFeed() {
+    if (!member || refreshPending) return refreshPending;
+    const reload = get('refresh-family');
+    const status = get('account-action-feedback');
+    reload.disabled = true;
+    status.textContent = '불러오는 중…';
+    refreshPending = (async () => {
+      try {
+        member = await unwrap(client.from('members').select('id,display_name,avatar_path').eq('id', member.id).single());
+        await refresh();
+        status.textContent = '';
+      } catch {
+        status.textContent = '피드를 새로고침하지 못했어요.';
+      } finally {
+        reload.disabled = false;
+        refreshPending = undefined;
+      }
+    })();
+    return refreshPending;
+  }
+
+  async function media(path, bucket = 'family-media') {
+    const key = bucket + '/' + path;
+    const saved = signed.get(key);
     if (saved && saved.until > Date.now()) return saved.pending;
-    const pending = unwrap(storage().createSignedUrl(path, 900)).then((data) => data.signedUrl);
-    signed.set(path, { pending, until: Date.now() + 12 * 60 * 1000 });
+    const pending = unwrap(client.storage.from(bucket).createSignedUrl(path, 900)).then((data) => data.signedUrl);
+    signed.set(key, { pending, until: Date.now() + 12 * 60 * 1000 });
     try { return await pending; }
     catch (error) {
-      if (signed.get(path)?.pending === pending) signed.delete(path);
+      if (signed.get(key)?.pending === pending) signed.delete(key);
       throw error;
     }
+  }
+
+  async function updateAvatar(file) {
+    const extension = mediaTypes.get(file.type);
+    if (!['jpg', 'png', 'webp'].includes(extension) || !file.size || file.size > 3_000_000) {
+      throw { userMessage: '3MB 이하의 JPG, PNG 또는 WebP 사진을 선택해 주세요.' };
+    }
+    const bucket = client.storage.from('family-avatars');
+    const path = member.id + '/' + crypto.randomUUID() + '.' + extension;
+    const previous = member.avatar_path;
+    await unwrap(bucket.upload(path, file, { contentType: file.type }));
+    try {
+      member = await unwrap(client.from('members').update({ avatar_path: path })
+        .eq('id', member.id).select('id,display_name,avatar_path').single());
+    } catch (error) {
+      await bucket.remove([path]);
+      throw error;
+    }
+    if (previous) {
+      signed.delete('family-avatars/' + previous);
+      await bucket.remove([previous]);
+    }
+    await refreshFeed();
   }
 
   async function publish(draft) {
@@ -270,12 +310,12 @@ window.FAMILY_BACKEND = (() => {
       throw error;
     }
     const { blob, ...post } = draft;
-    return { ...post, mediaPath, authorId: member.id, date: row.created_at };
+    return { ...post, mediaPath, authorId: member.id, avatarPath: member.avatar_path, date: row.created_at };
   }
 
   async function remove(post) {
     await unwrap(client.from('posts').delete().eq('id', post.id).select('id').single());
-    signed.delete(post.mediaPath);
+    signed.delete('family-media/' + post.mediaPath);
     const { error } = await storage().remove([post.mediaPath]);
     if (error) {
       get('account-action-feedback').textContent = '게시물을 삭제했어요. 저장 공간의 원본은 관리자가 정리해야 해요.';
@@ -295,5 +335,10 @@ window.FAMILY_BACKEND = (() => {
     return unwrap(client.from('comments').insert({ post_id: postId, author_id: member.id, body }));
   }
 
-  return { start, media, publish, remove, like, comment, name: () => member?.display_name };
+  return {
+    start, media, publish, remove, like, comment, refreshFeed, updateAvatar,
+    avatar: (path) => media(path, 'family-avatars'),
+    avatarPath: () => member?.avatar_path,
+    name: () => member?.display_name,
+  };
 })();

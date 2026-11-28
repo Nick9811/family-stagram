@@ -142,6 +142,20 @@ function mediaFor(post) {
   return media;
 }
 
+function setAvatar(container, name, path) {
+  container.dataset.avatarPath = path || '';
+  container.textContent = name[0] || '?';
+  if (!shared || !path) return;
+  shared.avatar(path).then((url) => {
+    const img = document.createElement('img');
+    img.alt = '';
+    img.src = url;
+    img.onload = () => {
+      if (container.dataset.avatarPath === path) container.replaceChildren(img);
+    };
+  }).catch(() => {});
+}
+
 function syncFeedVideo() {
   let active;
   let bestRatio = 0.59;
@@ -184,7 +198,7 @@ function makeCard(post, inFeed = false) {
   profileLink.setAttribute('aria-label', post.author + ' 프로필 보기');
   profileLink.onclick = () => { if (postDetail.open) postDetail.close(); };
   card.querySelector('.author').textContent = post.author;
-  card.querySelector('.avatar').textContent = post.author[0];
+  setAvatar(card.querySelector('.avatar'), post.author, post.avatarPath);
   const caption = card.querySelector('.caption');
   caption.hidden = !post.caption;
   const captionAuthor = document.createElement('strong');
@@ -310,7 +324,11 @@ function render() {
     return view === 'mine' ? post.own : !post.own && (post.authorId || post.author) === authorId;
   });
   get('profile').hidden = isFeed;
-  get('profile-avatar').textContent = author[0] || '?';
+  const avatarPath = authorId
+    ? visible[0]?.avatarPath
+    : shared?.avatarPath();
+  setAvatar(get('profile-avatar'), author, avatarPath);
+  get('change-avatar').hidden = view !== 'mine' || !shared;
   get('profile-name').textContent = view === 'mine' ? '내 게시물' : author;
   get('profile-count').textContent = '게시물 ' + visible.length + '건';
   postList.classList.toggle('profile-grid', !isFeed && visible.length > 0);
@@ -484,6 +502,24 @@ document.addEventListener('visibilitychange', () => {
 async function start() {
   get('add').disabled = get('reset').disabled = true;
   if (shared) {
+    const avatarInput = get('avatar-file');
+    const changeAvatar = get('change-avatar');
+    changeAvatar.onclick = () => avatarInput.click();
+    avatarInput.onchange = async () => {
+      const file = avatarInput.files[0];
+      avatarInput.value = '';
+      if (!file) return;
+      changeAvatar.disabled = true;
+      try {
+        await shared.updateAvatar(file);
+        localNotice('프로필 사진을 변경했어요.');
+      } catch (error) {
+        localNotice(error.userMessage || '프로필 사진을 바꾸지 못했어요. 다시 시도해 주세요.');
+      } finally {
+        changeAvatar.disabled = false;
+      }
+    };
+    enablePullRefresh();
     shared.start((incoming) => {
       posts = incoming;
       get('add').disabled = false;
@@ -505,6 +541,29 @@ async function start() {
     get('add').disabled = get('reset').disabled = false;
     render();
   }
+}
+
+function enablePullRefresh() {
+  let start;
+  const threshold = 75;
+  const ready = () => !get('family-layout').hidden && currentView() === 'feed' &&
+    !composer.open && !postDetail.open && !videoPlayer.open && !get('approval-panel').open;
+  document.addEventListener('touchstart', (event) => {
+    const touch = event.touches[0];
+    start = ready() && window.scrollY <= 0 && event.touches.length === 1
+      ? { x: touch.clientX, y: touch.clientY } : undefined;
+  }, { passive: true });
+  document.addEventListener('touchcancel', () => { start = undefined; }, { passive: true });
+  document.addEventListener('touchend', (event) => {
+    const origin = start;
+    start = undefined;
+    const end = event.changedTouches[0];
+    if (!origin || !end || !ready() || window.scrollY > 0) return;
+    const distance = end.clientY - origin.y;
+    if (distance >= threshold && distance > Math.abs(end.clientX - origin.x) * 1.4) {
+      void shared.refreshFeed();
+    }
+  }, { passive: true });
 }
 
 start();

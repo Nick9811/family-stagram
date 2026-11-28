@@ -57,6 +57,8 @@
       <section id="profile" hidden aria-label="프로필">
         <span class="profile-avatar" id="profile-avatar" aria-hidden="true"></span>
         <div><h2 id="profile-name"></h2><p id="profile-count"></p></div>
+        <input type="file" id="avatar-file" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" class="quiet" id="change-avatar" hidden>프로필 사진 변경</button>
       </section>
       <p id="notice" role="status" hidden></p>
       <div id="posts"></div>
@@ -99,7 +101,7 @@
   </template>
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
-  <script defer src="backend.js?v=login-id2"></script>
-  <script defer src="app.js"></script>
+  <script defer src="backend.js?v=profile1"></script>
+  <script defer src="app.js?v=profile1"></script>
 </body>
 </html>
