@@ -37,8 +37,8 @@ window.FAMILY_BACKEND = (() => {
 
   async function refresh() {
     const [posts, comments, likes] = await Promise.all([
-      rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members(display_name)', 'created_at', 'id'),
-      rows('comments', 'id,post_id,body,members(display_name)', 'created_at', 'id'),
+      rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members!posts_author_id_fkey(display_name)', 'created_at', 'id'),
+      rows('comments', 'id,post_id,body,members!comments_author_id_fkey(display_name)', 'created_at', 'id'),
       rows('likes', 'post_id,member_id', 'post_id', 'member_id'),
     ]);
     const mapped = new Map(posts.map((post) => [post.id, {
@@ -152,7 +152,8 @@ window.FAMILY_BACKEND = (() => {
         get('account').hidden = true;
         get('family-layout').hidden = false;
         reload.hidden = false;
-      } catch {
+      } catch (error) {
+        console.error('Family album load failed', error.code || error.name, error.message);
         feedback.textContent = '앨범을 불러오지 못했어요. 페이지를 새로고침해 주세요.';
       }
     }
