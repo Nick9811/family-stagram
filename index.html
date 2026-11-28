@@ -50,6 +50,8 @@
     <div class="dialog-head"><h2 id="settings-title">설정</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
     <div class="settings-actions">
       <button type="button" id="manage-signups" hidden>가입 승인</button>
+      <button type="button" id="toggle-push" hidden>휴대폰 푸시 알림</button>
+      <p id="push-status" role="status"></p>
       <button type="button" id="sign-out" hidden>로그아웃</button>
     </div>
   </dialog>
@@ -128,7 +130,8 @@
   </template>
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
-  <script defer src="backend.js?v=activity1"></script>
+  <script defer src="push-client.js"></script>
+  <script defer src="backend.js?v=push1"></script>
   <script defer src="app.js?v=activity1"></script>
 </body>
 </html>

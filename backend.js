@@ -239,6 +239,7 @@ window.FAMILY_BACKEND = (() => {
         await refresh();
         get('account').hidden = true;
         get('family-layout').hidden = false;
+        void window.FAMILY_PUSH?.initialize(client);
         if (typeof onOpenPost === 'function') startActivity(onOpenPost);
       } catch (error) {
         console.error('Family album load failed', error.code || error.name, error.message);
@@ -313,6 +314,7 @@ window.FAMILY_BACKEND = (() => {
     logout.onclick = async () => {
       logout.disabled = true;
       try {
+        try { await window.FAMILY_PUSH?.disable(); } catch {}
         await unwrap(client.auth.signOut({ scope: 'local' }));
         location.reload();
       } catch {
