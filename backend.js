@@ -83,6 +83,7 @@ window.FAMILY_BACKEND = (() => {
     }
     const form = get('sign-in');
     const signup = get('sign-up');
+    const signupFeedback = get('signup-feedback');
     const toggleSignup = get('toggle-signup');
     const checkApproval = get('check-approval');
     const signIn = form.querySelector('button');
@@ -171,6 +172,7 @@ window.FAMILY_BACKEND = (() => {
       const showSignup = signup.hidden;
       signup.hidden = !showSignup;
       form.hidden = showSignup;
+      signupFeedback.textContent = '';
       toggleSignup.textContent = showSignup ? '로그인으로 돌아가기' : '회원가입';
       feedback.textContent = showSignup ? '가입한 뒤 관리자가 승인하면 앨범을 볼 수 있어요.' : '';
     };
@@ -179,30 +181,36 @@ window.FAMILY_BACKEND = (() => {
       const submit = signup.querySelector('button');
       const displayName = signup.elements.displayName.value.trim();
       const loginId = toLoginId(signup.elements.loginId.value);
+      const password = signup.elements.password.value;
       if (!displayName) {
-        feedback.textContent = '표시 이름을 입력해 주세요.';
+        signupFeedback.textContent = '표시 이름을 입력해 주세요.';
         return;
       }
       if (!loginIdPattern.test(loginId)) {
-        feedback.textContent = '아이디는 영문이나 숫자로 시작하고 3~24자로 입력해 주세요.';
+        signupFeedback.textContent = '아이디는 영문·숫자로 시작하고 영문·숫자·밑줄·하이픈 3~24자로 입력해 주세요.';
+        return;
+      }
+      if (password.length < 8) {
+        signupFeedback.textContent = '비밀번호를 8자 이상 입력해 주세요.';
         return;
       }
       submit.disabled = true;
       toggleSignup.disabled = true;
-      feedback.textContent = '가입을 요청하는 중…';
+      signupFeedback.textContent = '가입을 요청하는 중…';
       try {
         const { session } = await unwrap(client.auth.signUp({
           email: authAddress(loginId),
-          password: signup.elements.password.value,
+          password,
           options: { data: { display_name: displayName } },
         }));
         signup.reset();
         await openSession(session);
         if (!session) feedback.textContent = '가입 처리 상태를 확인할 수 없어요. 로그인해 보거나 관리자에게 문의해 주세요.';
       } catch (error) {
-        if (error.code === 'signup_disabled') feedback.textContent = '현재 가입 접수를 준비 중이에요.';
-        else if (['user_already_exists', 'email_exists'].includes(error.code)) feedback.textContent = '이미 사용 중인 아이디예요.';
-        else feedback.textContent = '가입하지 못했어요. 아이디와 비밀번호를 확인하고 다시 시도해 주세요.';
+        if (error.code === 'signup_disabled') signupFeedback.textContent = '현재 가입 접수를 준비 중이에요.';
+        else if (['user_already_exists', 'email_exists'].includes(error.code)) signupFeedback.textContent = '이미 사용 중인 아이디예요. 가입한 적이 있다면 로그인해 주세요.';
+        else if (error.status === 429) signupFeedback.textContent = '가입 요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.';
+        else signupFeedback.textContent = '가입하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
       } finally {
         submit.disabled = false;
         toggleSignup.disabled = false;
