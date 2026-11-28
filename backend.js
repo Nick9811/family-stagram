@@ -68,11 +68,17 @@ window.FAMILY_BACKEND = (() => {
       return;
     }
     const form = get('sign-in');
+    const signup = get('sign-up');
+    const toggleSignup = get('toggle-signup');
+    const checkApproval = get('check-approval');
     const signIn = form.querySelector('button');
     const logout = get('sign-out');
     const reload = get('refresh-family');
     async function openSession(session) {
       logout.hidden = !session;
+      signup.hidden = true;
+      toggleSignup.hidden = Boolean(session);
+      checkApproval.hidden = true;
       if (!session) {
         feedback.textContent = '';
         form.hidden = false;
@@ -83,7 +89,8 @@ window.FAMILY_BACKEND = (() => {
       try {
         member = await unwrap(client.from('members').select('id,display_name').eq('id', session.user.id).maybeSingle());
         if (!member) {
-          feedback.textContent = '관리자에게 가족 계정 등록을 요청해 주세요.';
+          feedback.textContent = '관리자 승인 대기 중입니다. 승인되면 가족 게시물을 볼 수 있어요.';
+          checkApproval.hidden = false;
           return;
         }
         await refresh();
@@ -94,6 +101,43 @@ window.FAMILY_BACKEND = (() => {
         feedback.textContent = '앨범을 불러오지 못했어요. 페이지를 새로고침해 주세요.';
       }
     }
+    toggleSignup.onclick = () => {
+      const showSignup = signup.hidden;
+      signup.hidden = !showSignup;
+      form.hidden = showSignup;
+      toggleSignup.textContent = showSignup ? '로그인으로 돌아가기' : '회원가입';
+      feedback.textContent = showSignup ? '가입한 뒤 관리자가 승인하면 앨범을 볼 수 있어요.' : '';
+    };
+    signup.onsubmit = async (event) => {
+      event.preventDefault();
+      const submit = signup.querySelector('button');
+      const displayName = signup.elements.displayName.value.trim();
+      if (!displayName) {
+        feedback.textContent = '표시 이름을 입력해 주세요.';
+        return;
+      }
+      submit.disabled = true;
+      toggleSignup.disabled = true;
+      feedback.textContent = '가입을 요청하는 중…';
+      try {
+        const { session } = await unwrap(client.auth.signUp({
+          email: signup.elements.email.value.trim(),
+          password: signup.elements.password.value,
+          options: { data: { display_name: displayName }, emailRedirectTo: location.origin + location.pathname },
+        }));
+        signup.reset();
+        await openSession(session);
+        if (!session) feedback.textContent = '이메일의 확인 링크를 누른 뒤 로그인해 주세요. 가입 확인 후에는 관리자 승인이 필요합니다.';
+      } catch (error) {
+        feedback.textContent = error.code === 'signup_disabled'
+          ? '현재 가입 접수를 준비 중이에요.'
+          : '가입하지 못했어요. 이메일과 비밀번호를 확인하고 다시 시도해 주세요.';
+      } finally {
+        submit.disabled = false;
+        toggleSignup.disabled = false;
+      }
+    };
+    checkApproval.onclick = () => location.reload();
     form.onsubmit = async (event) => {
       event.preventDefault();
       signIn.disabled = true;
