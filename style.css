@@ -186,6 +186,13 @@ dialog::backdrop{background:#1c1424a8}
 @media(max-width:720px){.top-inner{justify-content:space-between}.top .account-actions{gap:.45rem;font-size:.82rem}.logo{font-size:1.1rem}}
 html{overscroll-behavior-y:contain}
 .brand-icon{display:block;flex:none;border-radius:.56rem}
+.settings-button,.settings-actions button,.profile-actions button{min-height:44px;border:1px solid var(--line);border-radius:.55rem;background:#fff;color:var(--green);padding:.45rem .65rem;font:inherit;font-weight:700}
+.settings-button span{font-size:1.1rem}
+.settings-actions,#name-form{display:grid;gap:.65rem}
+.settings-actions button{text-align:left}
+.profile-actions{display:flex;flex-wrap:wrap;gap:.4rem;margin-left:auto;justify-content:flex-end}
+.profile-actions button{font-size:.82rem}
+#name-form .primary{justify-self:start}
 #member-count{font-weight:700;font-size:.85rem;padding:.6rem 1rem;border-bottom:1px solid #c9c3cf;color:#4b335d}
 .top,#family-strip,#profile,main:not(:has(#family-strip[hidden])) .card{border-bottom-color:#c9c3cf}
 .byline{border-bottom:1px solid #ddd8e1}

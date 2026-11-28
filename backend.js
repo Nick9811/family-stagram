@@ -87,7 +87,8 @@ window.FAMILY_BACKEND = (() => {
     const checkApproval = get('check-approval');
     const signIn = form.querySelector('button');
     const logout = get('sign-out');
-    const reload = get('refresh-family');
+    const settings = get('open-settings');
+    const settingsPanel = get('settings-panel');
     const manage = get('manage-signups');
     const panel = get('approval-panel');
     const approvalFeedback = get('approval-feedback');
@@ -130,11 +131,13 @@ window.FAMILY_BACKEND = (() => {
       }
     }
     manage.onclick = () => {
+      settingsPanel.close();
       panel.showModal();
       void loadPending();
     };
     async function openSession(session) {
       logout.hidden = !session;
+      settings.hidden = !session;
       manage.hidden = true;
       signup.hidden = true;
       toggleSignup.hidden = Boolean(session);
@@ -159,7 +162,6 @@ window.FAMILY_BACKEND = (() => {
         await refresh();
         get('account').hidden = true;
         get('family-layout').hidden = false;
-        reload.hidden = false;
       } catch (error) {
         console.error('Family album load failed', error.code || error.name, error.message);
         feedback.textContent = '앨범을 불러오지 못했어요. 페이지를 새로고침해 주세요.';
@@ -233,7 +235,7 @@ window.FAMILY_BACKEND = (() => {
         else feedback.textContent = '로그아웃하지 못했어요.';
       } finally { logout.disabled = false; }
     };
-    reload.onclick = refreshFeed;
+    settings.onclick = () => settingsPanel.showModal();
     try {
       const { session } = await unwrap(client.auth.getSession());
       await openSession(session);
@@ -244,9 +246,7 @@ window.FAMILY_BACKEND = (() => {
 
   async function refreshFeed() {
     if (!member || refreshPending) return refreshPending;
-    const reload = get('refresh-family');
     const status = get('account-action-feedback');
-    reload.disabled = true;
     status.textContent = '불러오는 중…';
     refreshPending = (async () => {
       try {
@@ -256,7 +256,6 @@ window.FAMILY_BACKEND = (() => {
       } catch {
         status.textContent = '피드를 새로고침하지 못했어요.';
       } finally {
-        reload.disabled = false;
         refreshPending = undefined;
       }
     })();
@@ -296,6 +295,12 @@ window.FAMILY_BACKEND = (() => {
       signed.delete('family-avatars/' + previous);
       await bucket.remove([previous]);
     }
+    await refreshFeed();
+  }
+
+  async function updateName(name) {
+    member = await unwrap(client.from('members').update({ display_name: name })
+      .eq('id', member.id).select('id,display_name,avatar_path').single());
     await refreshFeed();
   }
 
@@ -342,7 +347,7 @@ window.FAMILY_BACKEND = (() => {
   }
 
   return {
-    start, media, publish, remove, like, comment, refreshFeed, updateAvatar,
+    start, media, publish, remove, like, comment, refreshFeed, updateAvatar, updateName,
     avatar: (path) => media(path, 'family-avatars'),
     avatarPath: () => member?.avatar_path,
     name: () => member?.display_name,

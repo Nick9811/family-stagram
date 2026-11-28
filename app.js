@@ -328,8 +328,8 @@ function render() {
     ? visible[0]?.avatarPath
     : shared?.avatarPath();
   setAvatar(get('profile-avatar'), author, avatarPath);
-  get('change-avatar').hidden = view !== 'mine' || !shared;
-  get('profile-name').textContent = view === 'mine' ? '내 게시물' : author;
+  get('profile-actions').hidden = view !== 'mine' || !shared;
+  get('profile-name').textContent = author;
   get('profile-count').textContent = '게시물 ' + visible.length + '건';
   postList.classList.toggle('profile-grid', !isFeed && visible.length > 0);
   if (visible.length) {
@@ -440,6 +440,29 @@ upload.onsubmit = async (event) => {
     caption: get('caption').value.trim(), blob: file, likes: 0, liked: false, comments: [],
   };
   if (shared) {
+    const nameEditor = get('name-editor');
+    const nameForm = get('name-form');
+    const nameInput = get('display-name');
+    const nameFeedback = get('name-feedback');
+    get('change-name').onclick = () => {
+      nameInput.value = shared.name();
+      nameFeedback.textContent = '';
+      nameEditor.showModal();
+    };
+    nameForm.onsubmit = async (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      if (!name) { nameFeedback.textContent = '이름을 입력해 주세요.'; return; }
+      const submit = nameForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        await shared.updateName(name);
+        nameEditor.close();
+        localNotice('이름을 변경했어요.');
+      } catch {
+        nameFeedback.textContent = '이름을 바꾸지 못했어요. 다시 시도해 주세요.';
+      } finally { submit.disabled = false; }
+    };
     const submit = upload.querySelector('button[type="submit"]');
     submit.disabled = true;
     try {
@@ -547,7 +570,8 @@ function enablePullRefresh() {
   let start;
   const threshold = 75;
   const ready = () => !get('family-layout').hidden && currentView() === 'feed' &&
-    !composer.open && !postDetail.open && !videoPlayer.open && !get('approval-panel').open;
+    !composer.open && !postDetail.open && !videoPlayer.open &&
+    !get('approval-panel').open && !get('settings-panel').open && !get('name-editor').open;
   document.addEventListener('touchstart', (event) => {
     const touch = event.touches[0];
     start = ready() && window.scrollY <= 0 && event.touches.length === 1
