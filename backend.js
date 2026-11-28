@@ -37,10 +37,11 @@ window.FAMILY_BACKEND = (() => {
   }
 
   async function refresh() {
-    const [posts, comments, likes] = await Promise.all([
+    const [posts, comments, likes, membersResult] = await Promise.all([
       rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members!posts_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
       rows('comments', 'id,post_id,body,members!comments_author_id_fkey(display_name)', 'created_at', 'id'),
       rows('likes', 'post_id,member_id', 'post_id', 'member_id'),
+      client.from('members').select('id', { count: 'exact', head: true }),
     ]);
     const mapped = new Map(posts.map((post) => [post.id, {
       id: post.id, authorId: post.author_id, author: post.members.display_name, own: post.author_id === member.id,
@@ -58,6 +59,11 @@ window.FAMILY_BACKEND = (() => {
       else post.likes++;
     }
     applyPosts([...mapped.values()].reverse());
+    if (Number.isInteger(membersResult?.count)) {
+      const count = get('member-count');
+      count.textContent = '승인된 가족 ' + membersResult.count + '명';
+      count.hidden = false;
+    }
   }
 
   async function start(onPosts) {

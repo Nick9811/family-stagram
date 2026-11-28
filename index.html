@@ -2,10 +2,10 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>가족스타그램</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=profile2">
   <link rel="manifest" href="app.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
@@ -51,7 +51,7 @@
       </nav>
       <button id="reset" hidden></button>
     </aside>
-    <main id="main">
+    <main id="main"><p id="member-count" hidden></p>
       <section id="family-strip" aria-label="이번 주 달력"></section>
       <div class="intro"><div><h1 id="title">가족 피드</h1><p id="subtitle">우리 가족의 하루를 한 장씩.</p></div></div>
       <section id="profile" hidden aria-label="프로필">
@@ -101,7 +101,7 @@
   </template>
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
-  <script defer src="backend.js?v=profile1"></script>
-  <script defer src="app.js?v=profile1"></script>
+  <script defer src="backend.js?v=profile2"></script>
+  <script defer src="app.js?v=profile2"></script>
 </body>
 </html>
