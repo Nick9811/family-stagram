@@ -15,6 +15,7 @@
     <a class="logo" href="#feed"><span class="mark" aria-hidden="true">✿</span> 가족스타그램</a>
     <div class="account-actions">
       <button type="button" class="plain" id="refresh-family" hidden>새로고침</button>
+      <button type="button" class="plain" id="manage-signups" hidden>가입 승인</button>
       <button type="button" class="plain" id="sign-out" hidden>로그아웃</button>
     </div>
   </div></header>
@@ -36,6 +37,11 @@
     <button type="button" class="quiet" id="check-approval" hidden>승인 상태 확인</button>
   </section>
   <p id="account-action-feedback" role="status"></p>
+  <dialog id="approval-panel" aria-labelledby="approval-title">
+    <div class="dialog-head"><h2 id="approval-title">가입 승인</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
+    <p id="approval-feedback" role="status"></p>
+    <ul id="approval-list"></ul>
+  </dialog>
   <div class="layout" id="family-layout" hidden>
     <aside>
       <nav aria-label="앨범 메뉴">
@@ -93,7 +99,7 @@
   </template>
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
-  <script defer src="backend.js?v=signup1"></script>
+  <script defer src="backend.js?v=signup2"></script>
   <script defer src="app.js"></script>
 </body>
 </html>

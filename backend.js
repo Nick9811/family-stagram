@@ -62,7 +62,9 @@ window.FAMILY_BACKEND = (() => {
       return;
     }
     try {
-      client = window.supabase.createClient(config.url, config.publishableKey);
+      client = window.supabase.createClient(config.url, config.publishableKey, {
+        auth: { persistSession: true, autoRefreshToken: true },
+      });
     } catch {
       feedback.textContent = '앨범 연결 설정을 확인해 주세요.';
       return;
@@ -74,8 +76,52 @@ window.FAMILY_BACKEND = (() => {
     const signIn = form.querySelector('button');
     const logout = get('sign-out');
     const reload = get('refresh-family');
+    const manage = get('manage-signups');
+    const panel = get('approval-panel');
+    const approvalFeedback = get('approval-feedback');
+    const approvalList = get('approval-list');
+
+    async function loadPending() {
+      approvalFeedback.textContent = '가입 신청을 불러오는 중…';
+      approvalList.replaceChildren();
+      try {
+        const pending = await unwrap(client.rpc('pending_family_signups'));
+        approvalFeedback.textContent = pending.length
+          ? '가입자에게 직접 확인한 뒤 승인해 주세요. 입력한 이메일은 인증되지 않았습니다.'
+          : '대기 중인 가입 신청이 없습니다.';
+        for (const request of pending) {
+          const row = document.createElement('li');
+          const identity = document.createElement('span');
+          const approve = document.createElement('button');
+          identity.textContent = (request.requested_name || '이름 미입력') + ' · ' + request.email;
+          approve.type = 'button';
+          approve.className = 'primary';
+          approve.textContent = '승인';
+          approve.onclick = async () => {
+            if (!confirm(identity.textContent + ' 계정에 가족 앨범 접근을 허용할까요?')) return;
+            approve.disabled = true;
+            try {
+              await unwrap(client.rpc('approve_family_signup', { requested_id: request.id }));
+              await loadPending();
+            } catch {
+              approvalFeedback.textContent = '승인하지 못했어요. 다시 시도해 주세요.';
+              approve.disabled = false;
+            }
+          };
+          row.append(identity, approve);
+          approvalList.append(row);
+        }
+      } catch {
+        approvalFeedback.textContent = '가입 신청을 불러오지 못했어요.';
+      }
+    }
+    manage.onclick = () => {
+      panel.showModal();
+      void loadPending();
+    };
     async function openSession(session) {
       logout.hidden = !session;
+      manage.hidden = true;
       signup.hidden = true;
       toggleSignup.hidden = Boolean(session);
       checkApproval.hidden = true;
@@ -87,6 +133,9 @@ window.FAMILY_BACKEND = (() => {
       form.hidden = true;
       feedback.textContent = '가족 앨범을 불러오는 중…';
       try {
+        const admin = typeof client.rpc === 'function'
+          ? await unwrap(client.rpc('is_family_admin')).catch(() => false) : false;
+        manage.hidden = !admin;
         member = await unwrap(client.from('members').select('id,display_name').eq('id', session.user.id).maybeSingle());
         if (!member) {
           feedback.textContent = '관리자 승인 대기 중입니다. 승인되면 가족 게시물을 볼 수 있어요.';
@@ -123,11 +172,11 @@ window.FAMILY_BACKEND = (() => {
         const { session } = await unwrap(client.auth.signUp({
           email: signup.elements.email.value.trim(),
           password: signup.elements.password.value,
-          options: { data: { display_name: displayName }, emailRedirectTo: location.origin + location.pathname },
+          options: { data: { display_name: displayName } },
         }));
         signup.reset();
         await openSession(session);
-        if (!session) feedback.textContent = '이메일의 확인 링크를 누른 뒤 로그인해 주세요. 가입 확인 후에는 관리자 승인이 필요합니다.';
+        if (!session) feedback.textContent = '가입 처리 상태를 확인할 수 없어요. 로그인해 보거나 관리자에게 문의해 주세요.';
       } catch (error) {
         feedback.textContent = error.code === 'signup_disabled'
           ? '현재 가입 접수를 준비 중이에요.'
