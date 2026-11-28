@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>가족스타그램</title>
-  <link rel="stylesheet" href="style.css?v=settings1">
+  <link rel="stylesheet" href="style.css?v=activity1">
   <link rel="manifest" href="app.webmanifest?v=brand2">
   <link rel="icon" href="family-logo-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="family-logo-180.png">
@@ -14,6 +14,7 @@
   <header class="top"><div class="top-inner">
     <a class="logo" href="#feed"><img class="brand-icon" src="family-logo-192.png" alt="" width="34" height="34"> 가족스타그램</a>
     <div class="account-actions">
+      <button type="button" class="settings-button" id="open-activity" aria-haspopup="dialog" hidden>알림 <span id="activity-badge" hidden></span></button>
       <button type="button" class="settings-button" id="open-settings" aria-haspopup="dialog" hidden><span aria-hidden="true">⚙</span> 설정</button>
     </div>
   </div></header>
@@ -36,6 +37,15 @@
     <button type="button" class="quiet" id="check-approval" hidden>승인 상태 확인</button>
   </section>
   <p id="account-action-feedback" role="status"></p>
+  <dialog id="participants-panel" aria-labelledby="participants-title">
+    <div class="dialog-head"><h2 id="participants-title">참여자</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
+    <ul id="participants-list" class="family-list"></ul>
+  </dialog>
+  <dialog id="activity-panel" aria-labelledby="activity-title">
+    <div class="dialog-head"><h2 id="activity-title">알림</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
+    <p id="activity-empty">새 알림이 없어요.</p>
+    <ul id="activity-list" class="family-list"></ul>
+  </dialog>
   <dialog id="settings-panel" aria-labelledby="settings-title">
     <div class="dialog-head"><h2 id="settings-title">설정</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
     <div class="settings-actions">
@@ -57,7 +67,7 @@
       </nav>
       <button id="reset" hidden></button>
     </aside>
-    <main id="main"><p id="member-count" hidden></p>
+    <main id="main"><button type="button" id="member-count" aria-haspopup="dialog" hidden></button>
       <section id="family-strip" aria-label="이번 주 달력"></section>
       <div class="intro"><div><h1 id="title">가족 피드</h1><p id="subtitle">우리 가족의 하루를 한 장씩.</p></div></div>
       <section id="profile" hidden aria-label="프로필">
@@ -118,7 +128,7 @@
   </template>
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
-  <script defer src="backend.js?v=signup-feedback1"></script>
-  <script defer src="app.js?v=settings2"></script>
+  <script defer src="backend.js?v=activity1"></script>
+  <script defer src="app.js?v=activity1"></script>
 </body>
 </html>

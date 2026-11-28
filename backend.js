@@ -14,6 +14,7 @@ window.FAMILY_BACKEND = (() => {
   let member;
   let applyPosts;
   let refreshPending;
+  let directory = [];
   const storage = () => client.storage.from('family-media');
   const toLoginId = (value) => value.trim().toLowerCase();
   const authAddress = (loginId) => loginId + '@' + loginDomain;
@@ -37,11 +38,11 @@ window.FAMILY_BACKEND = (() => {
   }
 
   async function refresh() {
-    const [posts, comments, likes, membersResult] = await Promise.all([
+    const [posts, comments, likes, members] = await Promise.all([
       rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members!posts_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
       rows('comments', 'id,post_id,body,members!comments_author_id_fkey(display_name)', 'created_at', 'id'),
       rows('likes', 'post_id,member_id', 'post_id', 'member_id'),
-      client.from('members').select('id', { count: 'exact', head: true }),
+      rows('members', 'id,display_name,avatar_path', 'display_name', 'id'),
     ]);
     const mapped = new Map(posts.map((post) => [post.id, {
       id: post.id, authorId: post.author_id, author: post.members.display_name, own: post.author_id === member.id,
@@ -58,15 +59,90 @@ window.FAMILY_BACKEND = (() => {
       if (like.member_id === member.id) post.liked = true;
       else post.likes++;
     }
+    directory = members.map((person) => ({ ...person, own: person.id === member.id }));
     applyPosts([...mapped.values()].reverse());
-    if (Number.isInteger(membersResult?.count)) {
-      const count = get('member-count');
-      count.textContent = '승인된 가족 ' + membersResult.count + '명';
-      count.hidden = false;
-    }
+    const count = get('member-count');
+    count.textContent = '참여자 ' + directory.length + '명';
+    count.hidden = false;
   }
 
-  async function start(onPosts) {
+  function startActivity(onOpenPost) {
+    const button = get('open-activity');
+    const panel = get('activity-panel');
+    const list = get('activity-list');
+    const badge = get('activity-badge');
+    const key = 'familystagram-activity-v1:' + member.id;
+    const time = new Intl.DateTimeFormat('ko-KR', { dateStyle:'short', timeStyle:'short' });
+    let state;
+    let checking = false;
+    try { state = JSON.parse(localStorage.getItem(key)); } catch {}
+    if (!state?.cursor || !Array.isArray(state.items)) state = { cursor: new Date().toISOString(), items: [] };
+    function paint() {
+      try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
+      const unread = state.items.filter((event) => !event.read).length;
+      badge.hidden = !unread;
+      badge.textContent = String(unread);
+      button.setAttribute('aria-label', unread ? '알림 ' + unread + '개' : '알림');
+      if (!panel.open) return;
+      get('activity-empty').hidden = state.items.length > 0;
+      list.replaceChildren(...state.items.map((event) => {
+        const row = document.createElement('li');
+        const link = document.createElement('button');
+        const when = document.createElement('time');
+        link.type = 'button';
+        link.textContent = event.name + (event.kind === 'post' ? ' 님이 새 게시물을 올렸어요.' : ' 님이 댓글을 남겼어요.');
+        when.dateTime = event.at;
+        when.textContent = time.format(new Date(event.at));
+        link.append(when);
+        link.onclick = async () => {
+          panel.close();
+          await refreshFeed();
+          onOpenPost(event.postId);
+        };
+        row.append(link);
+        return row;
+      }));
+    }
+    async function check() {
+      if (document.hidden || checking) return;
+      checking = true;
+      try {
+        const since = state.cursor;
+        const [posts, comments] = await Promise.all([
+          unwrap(client.from('posts').select('id,author_id,created_at,members!posts_author_id_fkey(display_name)').gte('created_at', since).order('created_at', {ascending:false}).limit(100)),
+          unwrap(client.from('comments').select('id,post_id,author_id,created_at,members!comments_author_id_fkey(display_name)').gte('created_at', since).order('created_at', {ascending:false}).limit(100)),
+        ]);
+        const cursor = posts.concat(comments).reduce((latest, row) => {
+          return Date.parse(row.created_at) > Date.parse(latest) ? row.created_at : latest;
+        }, since);
+        const known = new Set(state.items.map((event) => event.id));
+        const incoming = posts.map((row) => ({ ...row, kind:'post', post_id: row.id }))
+          .concat(comments.map((row) => ({ ...row, kind:'comment' })))
+          .filter((row) => row.author_id !== member.id && !known.has(row.kind + ':' + row.id));
+        state.cursor = cursor;
+        state.items = incoming.map((row) => ({
+          id: row.kind + ':' + row.id, postId:row.post_id, kind:row.kind,
+          name:row.members.display_name, at:row.created_at, read:panel.open,
+        })).concat(state.items).sort((a,b) => Date.parse(b.at) - Date.parse(a.at)).slice(0,50);
+        paint();
+      } catch {
+        // Keep the last successful cursor so a temporary failure can be retried.
+      } finally { checking = false; }
+    }
+    button.hidden = false;
+    button.onclick = () => {
+      for (const event of state.items) event.read = true;
+      panel.showModal();
+      paint();
+      void check();
+    };
+    paint();
+    void check();
+    setInterval(check, 30000);
+    document.addEventListener('visibilitychange', check);
+  }
+
+  async function start(onPosts, onOpenPost) {
     applyPosts = onPosts;
     const feedback = get('account-feedback');
     if (!config?.url || !config?.publishableKey || !window.supabase) {
@@ -163,6 +239,7 @@ window.FAMILY_BACKEND = (() => {
         await refresh();
         get('account').hidden = true;
         get('family-layout').hidden = false;
+        if (typeof onOpenPost === 'function') startActivity(onOpenPost);
       } catch (error) {
         console.error('Family album load failed', error.code || error.name, error.message);
         feedback.textContent = '앨범을 불러오지 못했어요. 페이지를 새로고침해 주세요.';
@@ -359,5 +436,6 @@ window.FAMILY_BACKEND = (() => {
     avatar: (path) => media(path, 'family-avatars'),
     avatarPath: () => member?.avatar_path,
     name: () => member?.display_name,
+    participants: () => directory,
   };
 })();

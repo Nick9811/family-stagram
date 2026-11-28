@@ -17,11 +17,13 @@ const videoObserver = typeof IntersectionObserver === 'function' ? new Intersect
   syncFeedVideo();
 }, { threshold: [0, 0.6, 0.8, 1] }) : null;
 const dateLabel = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long' });
+const postTimeLabel = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeStyle: 'short' });
 const sections = {
   feed: ['가족 피드', '우리 가족의 하루를 한 장씩.'],
   mine: ['내 게시물', '내가 앨범에 남긴 기억이에요.'],
 };
 let selectedDate = new Date();
+let calendarExpanded = false;
 let previewUrl;
 let database;
 const shared = window.FAMILY_BACKEND;
@@ -100,10 +102,7 @@ function makeThumbnail(post) {
     badge.textContent = '동영상';
     tile.append(badge);
   }
-  tile.onclick = () => {
-    get('post-detail-body').replaceChildren(makeCard(post));
-    postDetail.showModal();
-  };
+  tile.onclick = () => postDetailBody(post);
   return tile;
 }
 
@@ -224,7 +223,7 @@ function makeCard(post, inFeed = false) {
     }
   }
   time.dateTime = post.date;
-  time.textContent = dateLabel.format(new Date(post.date));
+  time.textContent = postTimeLabel.format(new Date(post.date));
   remove.hidden = !post.own;
 
   function paintLike() {
@@ -311,7 +310,8 @@ function render() {
   if (view === 'feed') renderCalendar(familyStrip);
   const isFeed = view === 'feed';
   const authorId = view === 'profile' ? profileAuthor() : null;
-  const author = authorId ? posts.find((post) => (post.authorId || post.author) === authorId)?.author || '가족' : shared?.name() || '나';
+  const person = authorId ? shared?.participants().find((entry) => entry.id === authorId) : null;
+  const author = authorId ? person?.display_name || posts.find((post) => (post.authorId || post.author) === authorId)?.author || '가족' : shared?.name() || '나';
   const [title, subtitle] = sections[view] ?? [author, ''];
   get('title').textContent = title;
   get('subtitle').textContent = subtitle;
@@ -325,7 +325,7 @@ function render() {
   });
   get('profile').hidden = isFeed;
   const avatarPath = authorId
-    ? visible[0]?.avatarPath
+    ? person?.avatar_path || visible[0]?.avatarPath
     : shared?.avatarPath();
   setAvatar(get('profile-avatar'), author, avatarPath);
   get('profile-actions').hidden = view !== 'mine' || !shared;
@@ -350,11 +350,27 @@ function sameDay(left, right) {
 function renderCalendar(container, today = new Date()) {
   const header = document.createElement('div');
   header.className = 'calendar-header';
-  const title = document.createElement('h2');
+  const toggle = document.createElement('button');
+  const calendar = document.createElement('div');
   const days = document.createElement('ol');
-  const month = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' });
   const weekday = new Intl.DateTimeFormat('ko-KR', { weekday: 'short' });
-  title.textContent = month.format(selectedDate);
+  const selectedLabel = new Intl.DateTimeFormat('ko-KR', { year:'numeric', month:'2-digit', day:'2-digit' })
+    .formatToParts(selectedDate).filter((part) => part.type !== 'literal').map((part) => part.value);
+  toggle.type = 'button';
+  toggle.className = 'calendar-toggle';
+  toggle.textContent = selectedLabel[0] + '년 ' + selectedLabel[1] + '월 ' + selectedLabel[2] + '일 ' + (calendarExpanded ? '▲' : '▼');
+  toggle.setAttribute('aria-expanded', String(calendarExpanded));
+  toggle.setAttribute('aria-controls', 'calendar-dates');
+  calendar.id = 'calendar-dates';
+  calendar.hidden = !calendarExpanded;
+  toggle.onclick = () => {
+    calendarExpanded = !calendarExpanded;
+    renderCalendar(container);
+    container.querySelector('.calendar-toggle')?.focus();
+  };
+  header.append(toggle);
+  container.replaceChildren(header, calendar);
+  if (!calendarExpanded) return;
   const navigation = document.createElement('div');
   for (const [offset, label, icon] of [[-7, '이전 주', '‹'], [7, '다음 주', '›']]) {
     const button = document.createElement('button');
@@ -369,9 +385,14 @@ function renderCalendar(container, today = new Date()) {
     };
     navigation.append(button);
   }
-  header.append(title, navigation);
+  header.append(navigation);
   days.className = 'calendar-days';
-  for (let index = 0; index < 7; index++) {
+  const dateCounts = new Map();
+  for (const post of posts) {
+    const key = new Date(post.date).toDateString();
+    dateCounts.set(key, (dateCounts.get(key) || 0) + 1);
+  }
+  for (let index = -14; index < 21; index++) {
     const date = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), selectedDate.getDate() - selectedDate.getDay() + index);
     const day = document.createElement('li');
     const button = document.createElement('button');
@@ -381,22 +402,23 @@ function renderCalendar(container, today = new Date()) {
     count.className = 'day-count';
     label.textContent = weekday.format(date);
     number.textContent = String(date.getDate());
-    count.textContent = posts.filter((post) => sameDay(new Date(post.date), date)).length + '건';
+    count.textContent = (dateCounts.get(date.toDateString()) || 0) + '건';
     button.type = 'button';
-    button.dataset.day = String(index);
+    button.dataset.day = date.toDateString();
     button.setAttribute('aria-label', dateLabel.format(date) + ', 게시물 ' + count.textContent);
     button.setAttribute('aria-pressed', String(sameDay(date, selectedDate)));
     if (sameDay(date, today)) button.setAttribute('aria-current', 'date');
     button.onclick = () => {
       selectedDate = date;
       render();
-      container.querySelector(`[data-day="${index}"]`)?.focus();
+      container.querySelector(`[data-day="${date.toDateString()}"]`)?.focus();
     };
     button.append(label, number, count);
     day.append(button);
     days.append(day);
   }
-  container.replaceChildren(header, days);
+  calendar.append(days);
+  days.scrollLeft = days.clientWidth * 2;
 }
 
 function validate(file) {
@@ -543,10 +565,32 @@ async function start() {
       }
     };
     enablePullRefresh();
+    const people = get('participants-panel');
+    get('member-count').onclick = () => {
+      const list = get('participants-list');
+      list.replaceChildren(...shared.participants().map((person) => {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        const avatar = document.createElement('span');
+        avatar.className = 'avatar';
+        avatar.setAttribute('aria-hidden','true');
+        setAvatar(avatar, person.display_name, person.avatar_path);
+        link.href = person.own ? '#mine' : '#profile/' + encodeURIComponent(person.id);
+        link.append(avatar, person.display_name);
+        link.onclick = () => people.close();
+        item.append(link);
+        return item;
+      }));
+      people.showModal();
+    };
     shared.start((incoming) => {
       posts = incoming;
       get('add').disabled = false;
       render();
+    }, (postId) => {
+      const post = posts.find((entry) => entry.id === postId);
+      if (!post) { localNotice('게시물이 삭제되었거나 불러오지 못했어요.'); return; }
+      postDetailBody(post);
     });
     return;
   }
@@ -566,12 +610,18 @@ async function start() {
   }
 }
 
+function postDetailBody(post) {
+  get('post-detail-body').replaceChildren(makeCard(post));
+  postDetail.showModal();
+}
+
 function enablePullRefresh() {
   let start;
   const threshold = 75;
   const ready = () => !get('family-layout').hidden && currentView() === 'feed' &&
     !composer.open && !postDetail.open && !videoPlayer.open &&
-    !get('approval-panel').open && !get('settings-panel').open && !get('name-editor').open;
+    !get('approval-panel').open && !get('settings-panel').open && !get('name-editor').open &&
+    !get('participants-panel').open && !get('activity-panel').open;
   document.addEventListener('touchstart', (event) => {
     const touch = event.touches[0];
     start = ready() && window.scrollY <= 0 && event.touches.length === 1
