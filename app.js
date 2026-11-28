@@ -440,29 +440,6 @@ upload.onsubmit = async (event) => {
     caption: get('caption').value.trim(), blob: file, likes: 0, liked: false, comments: [],
   };
   if (shared) {
-    const nameEditor = get('name-editor');
-    const nameForm = get('name-form');
-    const nameInput = get('display-name');
-    const nameFeedback = get('name-feedback');
-    get('change-name').onclick = () => {
-      nameInput.value = shared.name();
-      nameFeedback.textContent = '';
-      nameEditor.showModal();
-    };
-    nameForm.onsubmit = async (event) => {
-      event.preventDefault();
-      const name = nameInput.value.trim();
-      if (!name) { nameFeedback.textContent = '이름을 입력해 주세요.'; return; }
-      const submit = nameForm.querySelector('button[type="submit"]');
-      submit.disabled = true;
-      try {
-        await shared.updateName(name);
-        nameEditor.close();
-        localNotice('이름을 변경했어요.');
-      } catch {
-        nameFeedback.textContent = '이름을 바꾸지 못했어요. 다시 시도해 주세요.';
-      } finally { submit.disabled = false; }
-    };
     const submit = upload.querySelector('button[type="submit"]');
     submit.disabled = true;
     try {
@@ -525,6 +502,29 @@ document.addEventListener('visibilitychange', () => {
 async function start() {
   get('add').disabled = get('reset').disabled = true;
   if (shared) {
+    const nameEditor = get('name-editor');
+    const nameForm = get('name-form');
+    const nameInput = get('display-name');
+    const nameFeedback = get('name-feedback');
+    get('change-name').onclick = () => {
+      nameInput.value = shared.name();
+      nameFeedback.textContent = '';
+      nameEditor.showModal();
+    };
+    nameForm.onsubmit = async (event) => {
+      event.preventDefault();
+      const name = nameInput.value.trim();
+      if (!name) { nameFeedback.textContent = '이름을 입력해 주세요.'; return; }
+      const submit = nameForm.querySelector('button[type="submit"]');
+      submit.disabled = true;
+      try {
+        await shared.updateName(name);
+        nameEditor.close();
+        localNotice('이름을 변경했어요.');
+      } catch {
+        nameFeedback.textContent = '이름을 바꾸지 못했어요. 다시 시도해 주세요.';
+      } finally { submit.disabled = false; }
+    };
     const avatarInput = get('avatar-file');
     const changeAvatar = get('change-avatar');
     changeAvatar.onclick = () => avatarInput.click();
@@ -591,3 +591,4 @@ function enablePullRefresh() {
 }
 
 start();
+
