@@ -324,12 +324,6 @@ window.FAMILY_BACKEND = (() => {
       } finally { logout.disabled = false; }
     };
     settings.onclick = () => settingsPanel.showModal();
-    get('activity-push-settings').onclick = () => {
-      get('activity-panel').close();
-      settingsPanel.showModal();
-      const push = get('toggle-push');
-      if (!push.disabled) push.focus();
-    };
     try {
       const { session } = await unwrap(client.auth.getSession());
       await openSession(session);
