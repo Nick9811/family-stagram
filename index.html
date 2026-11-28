@@ -43,6 +43,7 @@
   </dialog>
   <dialog id="activity-panel" aria-labelledby="activity-title">
     <div class="dialog-head"><h2 id="activity-title">알림</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
+    <button type="button" class="settings-button" id="activity-push-settings">휴대폰 푸시 설정</button>
     <p id="activity-empty">새 알림이 없어요.</p>
     <ul id="activity-list" class="family-list"></ul>
   </dialog>
@@ -50,8 +51,8 @@
     <div class="dialog-head"><h2 id="settings-title">설정</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
     <div class="settings-actions">
       <button type="button" id="manage-signups" hidden>가입 승인</button>
-      <button type="button" id="toggle-push" hidden>휴대폰 푸시 알림</button>
-      <p id="push-status" role="status"></p>
+      <button type="button" id="toggle-push" disabled>휴대폰 푸시 알림</button>
+      <p id="push-status" role="status">휴대폰 알림 설정을 확인하는 중…</p>
       <button type="button" id="sign-out" hidden>로그아웃</button>
     </div>
   </dialog>
@@ -131,7 +132,7 @@
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
   <script defer src="push-client.js"></script>
-  <script defer src="backend.js?v=push1"></script>
+  <script defer src="backend.js?v=push2"></script>
   <script defer src="app.js?v=activity1"></script>
 </body>
 </html>

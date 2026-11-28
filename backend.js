@@ -233,6 +233,7 @@ window.FAMILY_BACKEND = (() => {
         member = await unwrap(client.from('members').select('id,display_name,avatar_path').eq('id', session.user.id).maybeSingle());
         if (!member) {
           feedback.textContent = '관리자 승인 대기 중입니다. 승인되면 가족 게시물을 볼 수 있어요.';
+          get('push-status').textContent = '가입이 승인되면 휴대폰 푸시를 켤 수 있어요.';
           checkApproval.hidden = false;
           return;
         }
@@ -323,6 +324,12 @@ window.FAMILY_BACKEND = (() => {
       } finally { logout.disabled = false; }
     };
     settings.onclick = () => settingsPanel.showModal();
+    get('activity-push-settings').onclick = () => {
+      get('activity-panel').close();
+      settingsPanel.showModal();
+      const push = get('toggle-push');
+      if (!push.disabled) push.focus();
+    };
     try {
       const { session } = await unwrap(client.auth.getSession());
       await openSession(session);
