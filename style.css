@@ -176,6 +176,22 @@ dialog::backdrop{background:#1c1424a8}
 .calendar-header .calendar-toggle{font-size:1rem;font-weight:750;padding:.3rem 0;text-align:left}
 #calendar-dates .calendar-days{display:flex;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;margin-bottom:.25rem}
 #calendar-dates .calendar-days li{display:block;flex:0 0 calc(100% / 7);min-width:0;scroll-snap-align:start}
+.gallery-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none}
+.gallery-track::-webkit-scrollbar{display:none}
+.gallery-slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.gallery-slide .attachment-frame{height:100%;display:grid;place-items:center}
+.gallery-slide .attachment-frame>img,.gallery-slide .attachment-frame>video{aspect-ratio:4/5;object-fit:contain;max-height:68dvh}
+.attachment-frame{position:relative;width:100%}
+.gallery-controls{display:flex;justify-content:center;align-items:center;gap:.7rem;background:#fff;font-size:.84rem;color:var(--muted)}
+.gallery-controls button{min-width:44px;min-height:38px;border:0;background:none;color:var(--green);font:inherit;font-size:1.5rem}
+.gallery-controls button:disabled{opacity:.3}
+.preview-limit{font-size:.8rem;color:var(--muted)}
+#comments-sheet{position:fixed;inset:auto 0 0;margin:0 auto;width:min(100%,44rem);height:80vh;height:80dvh;max-height:80dvh;border-radius:1.25rem 1.25rem 0 0;padding-bottom:calc(1rem + env(safe-area-inset-bottom))}
+#comments-sheet[open]{display:flex;flex-direction:column;overflow:hidden;animation:comments-rise .2s ease-out}
+#comments-sheet .dialog-head,#comments-sheet .comment-form{flex:none}
+#sheet-comments{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
+@keyframes comments-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#comments-sheet[open]{animation:none}}
 
 .account-panel{width:min(calc(100% - 2rem),24rem);margin:3.5rem auto;padding:1.25rem;border:1px solid var(--line);border-radius:.9rem}
 .account-panel p{color:var(--muted);margin:.5rem 0 1rem}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>가족스타그램</title>
-  <link rel="stylesheet" href="style.css?v=activity1">
+  <link rel="stylesheet" href="style.css?v=gallery1">
   <link rel="manifest" href="app.webmanifest?v=brand2">
   <link rel="icon" href="family-logo-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="family-logo-180.png">
@@ -85,11 +85,12 @@
       <div id="posts"></div>
     </main>
   </div>
-  <input type="file" id="file" accept="image/*,video/*" hidden>
+  <input type="file" id="file" accept="image/*,video/*" multiple hidden>
   <dialog id="compose" aria-labelledby="compose-title">
     <form id="upload">
       <div class="dialog-head"><h2 id="compose-title">새 게시물</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
       <div id="file-preview"></div>
+      <p class="preview-limit">한 게시물에 최대 10개 · 파일당 50MB</p>
       <label>게시물 본문 <textarea id="caption" maxlength="1000" rows="3"></textarea></label>
       <p id="upload-error" class="error" role="status"></p>
       <button class="primary" type="submit">앨범에 올리기</button>
@@ -107,6 +108,12 @@
     <div class="dialog-head"><h2 id="post-detail-title">게시물 상세</h2><button class="plain close" type="button" aria-label="닫기" data-close>×</button></div>
     <div id="post-detail-body"></div>
   </dialog>
+  <dialog id="comments-sheet" aria-labelledby="comments-title">
+    <div class="dialog-head"><h2 id="comments-title">댓글</h2><button class="plain close" type="button" aria-label="댓글 닫기" data-close>×</button></div>
+    <div class="comment-list" id="sheet-comments"></div>
+    <form class="comment-form" id="sheet-comment-form"><input aria-label="댓글 내용" placeholder="댓글 남기기" maxlength="500" required><button class="primary">등록</button></form>
+    <p id="sheet-comment-error" class="error" role="status"></p>
+  </dialog>
   <dialog id="video-player" aria-labelledby="video-player-title">
     <div class="dialog-head"><h2 id="video-player-title">동영상</h2><button class="plain close" type="button" aria-label="동영상 닫기" data-close>×</button></div>
     <div id="video-player-body"></div>
@@ -118,20 +125,16 @@
       <div class="card-bottom">
         <div class="reactions">
           <button class="like" type="button" aria-pressed="false"></button>
-          <button class="comment-toggle" type="button" aria-expanded="false"></button>
+          <button class="comment-toggle" type="button" aria-haspopup="dialog"></button>
         </div>
         <p class="caption"></p>
-        <section class="comments" aria-label="댓글" hidden>
-          <div class="comment-list"></div>
-          <form class="comment-form"><input aria-label="댓글 내용" placeholder="댓글 남기기" maxlength="500" required><button class="primary">등록</button></form>
-        </section>
       </div>
     </article>
   </template>
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
   <script defer src="push-client.js"></script>
-  <script defer src="backend.js?v=push3"></script>
-  <script defer src="app.js?v=activity1"></script>
+  <script defer src="backend.js?v=gallery1"></script>
+  <script defer src="app.js?v=gallery1"></script>
 </body>
 </html>

@@ -39,7 +39,7 @@ window.FAMILY_BACKEND = (() => {
 
   async function refresh() {
     const [posts, comments, likes, members] = await Promise.all([
-      rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,members!posts_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
+      rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,extra_media,members!posts_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
       rows('comments', 'id,post_id,body,members!comments_author_id_fkey(display_name)', 'created_at', 'id'),
       rows('likes', 'post_id,member_id', 'post_id', 'member_id'),
       rows('members', 'id,display_name,avatar_path', 'display_name', 'id'),
@@ -48,6 +48,8 @@ window.FAMILY_BACKEND = (() => {
       id: post.id, authorId: post.author_id, author: post.members.display_name, own: post.author_id === member.id,
       date: post.created_at, caption: post.caption, mediaPath: post.media_path, kind: post.media_kind,
       avatarPath: post.members.avatar_path,
+      mediaItems: [{ kind: post.media_kind, mediaPath: post.media_path },
+        ...(post.extra_media || []).map(({ kind, path }) => ({ kind, mediaPath: path }))],
       comments: [], liked: false, likes: 0,
     }]));
     for (const comment of comments) {
@@ -393,29 +395,46 @@ window.FAMILY_BACKEND = (() => {
   }
 
   async function publish(draft) {
-    const extension = mediaTypes.get(draft.blob.type);
-    if (!extension) {
+    const files = draft.mediaItems;
+    if (files.some(({ blob }) => !mediaTypes.has(blob.type))) {
       throw { userMessage: '사진은 JPG, PNG, WebP, GIF, 동영상은 MP4, WebM, MOV로 올려주세요.' };
     }
-    const mediaPath = member.id + '/' + draft.id + '.' + extension;
-    await unwrap(storage().upload(mediaPath, draft.blob, { contentType: draft.blob.type, cacheControl: '0' }));
+    const items = files.map(({ blob, kind }, index) => ({
+      kind, path: member.id + '/' + draft.id + (index ? '-' + (index + 1) : '') + '.' + mediaTypes.get(blob.type),
+    }));
+    const uploaded = [];
+    try {
+      for (const [index, item] of items.entries()) {
+        const { blob } = files[index];
+        await unwrap(storage().upload(item.path, blob, { contentType: blob.type, cacheControl: '0' }));
+        uploaded.push(item.path);
+      }
+    } catch (error) {
+      if (uploaded.length) await storage().remove(uploaded);
+      throw error;
+    }
+    const mediaPath = items[0].path;
     let row;
     try {
       row = await unwrap(client.from('posts').insert({
-        id: draft.id, author_id: member.id, caption: draft.caption, media_path: mediaPath, media_kind: draft.kind,
+        id: draft.id, author_id: member.id, caption: draft.caption, media_path: mediaPath,
+        media_kind: draft.kind, extra_media: items.slice(1),
       }).select('created_at').single());
     } catch (error) {
-      if (/^[0-9A-Z]{5}$/.test(error.code || '')) await storage().remove([mediaPath]);
+      if (/^[0-9A-Z]{5}$/.test(error.code || '')) await storage().remove(uploaded);
       throw error;
     }
-    const { blob, ...post } = draft;
-    return { ...post, mediaPath, authorId: member.id, avatarPath: member.avatar_path, date: row.created_at };
+    return {
+      ...draft, mediaPath, mediaItems: items.map(({ kind, path }) => ({ kind, mediaPath: path })),
+      authorId: member.id, avatarPath: member.avatar_path, date: row.created_at,
+    };
   }
 
   async function remove(post) {
     await unwrap(client.from('posts').delete().eq('id', post.id).select('id').single());
-    signed.delete('family-media/' + post.mediaPath);
-    const { error } = await storage().remove([post.mediaPath]);
+    const paths = (post.mediaItems || [post]).map((item) => item.mediaPath);
+    for (const path of paths) signed.delete('family-media/' + path);
+    const { error } = await storage().remove(paths);
     if (error) {
       get('account-action-feedback').textContent = '게시물을 삭제했어요. 저장 공간의 원본은 관리자가 정리해야 해요.';
     }

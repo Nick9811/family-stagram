@@ -7,7 +7,8 @@ const postDetail = get('post-detail');
 const videoPlayer = get('video-player');
 const upload = get('upload');
 const fileInput = get('file');
-const openComments = new Set();
+const commentsSheet = get('comments-sheet');
+let commentPost;
 const urls = new Map();
 const feedVideos = new Map();
 const videoObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
@@ -24,7 +25,7 @@ const sections = {
 };
 let selectedDate = new Date();
 let calendarExpanded = false;
-let previewUrl;
+let previewUrls = [];
 let database;
 const shared = window.FAMILY_BACKEND;
 let posts = shared ? [] : samplePosts();
@@ -126,13 +127,14 @@ function mediaNode(kind, source, { sample = false, description = '' } = {}) {
   return media;
 }
 
-function mediaFor(post) {
-  if (post.blob && !urls.has(post.id)) urls.set(post.id, URL.createObjectURL(post.blob));
-  const media = mediaNode(post.kind, post.src || urls.get(post.id), {
+function mediaFor(post, item = post.mediaItems?.[0] || post, index = 0) {
+  const key = post.id + ':' + index;
+  if (item.blob && !urls.has(key)) urls.set(key, URL.createObjectURL(item.blob));
+  const media = mediaNode(item.kind, item.src || urls.get(key), {
     sample: !post.own, description: post.caption,
   });
-  if (shared && post.mediaPath) {
-    shared.media(post.mediaPath).then((url) => {
+  if (shared && item.mediaPath) {
+    shared.media(item.mediaPath).then((url) => {
       media.src = url;
       if (feedVideos.has(media)) syncFeedVideo();
     })
@@ -158,7 +160,7 @@ function setAvatar(container, name, path) {
 function syncFeedVideo() {
   let active;
   let bestRatio = 0.59;
-  if (!document.hidden && !composer.open && !postDetail.open && !videoPlayer.open) {
+  if (!document.hidden && !composer.open && !postDetail.open && !videoPlayer.open && !commentsSheet.open) {
     for (const [video, ratio] of feedVideos) {
       if (ratio > bestRatio) {
         active = video;
@@ -172,9 +174,9 @@ function syncFeedVideo() {
   if (active?.paused) active.play().catch(() => {});
 }
 
-function openVideo(post, inlineVideo) {
+function openVideo(post, inlineVideo, item, index) {
   const video = inlineVideo.src
-    ? mediaNode('video', inlineVideo.src) : mediaFor(post);
+    ? mediaNode('video', inlineVideo.src) : mediaFor(post, item, index);
   video.currentTime = inlineVideo.currentTime;
   inlineVideo.pause();
   get('video-player-body').replaceChildren(video);
@@ -183,15 +185,131 @@ function openVideo(post, inlineVideo) {
   video.play().catch(() => {});
 }
 
+function showGallery(container, items, slideFor) {
+  if (items.length === 1) {
+    container.append(slideFor(items[0], 0));
+    return;
+  }
+  const track = document.createElement('div');
+  const controls = document.createElement('div');
+  const count = document.createElement('span');
+  const back = document.createElement('button');
+  const forward = document.createElement('button');
+  track.className = 'gallery-track';
+  track.tabIndex = 0;
+  track.setAttribute('aria-label', '첨부 사진 및 동영상');
+  controls.className = 'gallery-controls';
+  let index = 0;
+  function paint() {
+    count.textContent = (index + 1) + ' / ' + items.length;
+    back.disabled = index === 0;
+    forward.disabled = index === items.length - 1;
+  }
+  for (const [button, step, label, icon] of [[back,-1,'이전 사진 또는 동영상','‹'],[forward,1,'다음 사진 또는 동영상','›']]) {
+    button.type = 'button';
+    button.textContent = icon;
+    button.setAttribute('aria-label', label);
+    button.onclick = () => track.scrollTo({ left: track.clientWidth * (index + step), behavior: 'smooth' });
+  }
+  items.forEach((item, position) => {
+    const slide = document.createElement('div');
+    slide.className = 'gallery-slide';
+    slide.append(slideFor(item, position));
+    track.append(slide);
+  });
+  track.addEventListener('scroll', () => {
+    if (!track.clientWidth) return;
+    const next = Math.max(0, Math.min(items.length - 1, Math.round(track.scrollLeft / track.clientWidth)));
+    if (next !== index) {
+      track.children[index].querySelector('video')?.pause();
+      index = next;
+      paint();
+    }
+  }, { passive: true });
+  paint();
+  controls.append(back, count, forward);
+  container.append(track, controls);
+}
+
+function postMedia(post, item, index, inFeed) {
+  const media = mediaFor(post, item, index);
+  const frame = document.createElement('div');
+  frame.className = 'attachment-frame';
+  frame.append(media);
+  if (item.kind !== 'video') return frame;
+  const expand = document.createElement('button');
+  expand.type = 'button';
+  expand.className = inFeed ? 'video-expand video-expand-feed' : 'video-expand';
+  expand.textContent = '크게 재생';
+  expand.onclick = () => openVideo(post, media, item, index);
+  frame.append(expand);
+  if (inFeed && videoObserver) {
+    media.controls = false;
+    media.defaultMuted = true;
+    media.muted = true;
+    media.loop = true;
+    feedVideos.set(media, 0);
+    videoObserver.observe(media);
+  }
+  return frame;
+}
+
+function openCommentSheet(post, toggle) {
+  commentPost = post;
+  const form = get('sheet-comment-form');
+  const list = get('sheet-comments');
+  const error = get('sheet-comment-error');
+  const submit = form.querySelector('button');
+  function paint() {
+    const rows = post.comments.map(({ author, body }) => {
+      const line = document.createElement('p');
+      const name = document.createElement('strong');
+      name.textContent = author;
+      line.append(name, '  ' + body);
+      return line;
+    });
+    if (!rows.length) {
+      const empty = document.createElement('p');
+      empty.textContent = '아직 댓글이 없어요.';
+      rows.push(empty);
+    }
+    list.replaceChildren(...rows);
+  }
+  form.reset();
+  submit.disabled = false;
+  error.textContent = '';
+  paint();
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const body = form.querySelector('input').value.trim();
+    if (!body || submit.disabled) return;
+    submit.disabled = true;
+    error.textContent = '';
+    try {
+      if (shared) await shared.comment(post.id, body);
+      post.comments.push({ author: shared?.name() || '나', body });
+      toggle.textContent = '댓글 ' + post.comments.length;
+      savePosts();
+      if (commentPost !== post) return;
+      form.reset();
+      paint();
+      list.scrollTop = list.scrollHeight;
+    } catch {
+      if (commentPost === post) error.textContent = '댓글을 저장하지 못했어요. 다시 시도해 주세요.';
+    } finally {
+      if (commentPost === post) submit.disabled = false;
+    }
+  };
+  commentsSheet.showModal();
+  syncFeedVideo();
+}
+
 function makeCard(post, inFeed = false) {
   const card = get('card').content.firstElementChild.cloneNode(true);
   const time = card.querySelector('time');
   const like = card.querySelector('.like');
   const toggle = card.querySelector('.comment-toggle');
-  const comments = card.querySelector('.comments');
-  const list = card.querySelector('.comment-list');
   const remove = card.querySelector('.remove');
-  const form = card.querySelector('.comment-form');
   const profileLink = card.querySelector('.profile-link');
   profileLink.href = post.own ? '#mine' : '#profile/' + encodeURIComponent(post.authorId || post.author);
   profileLink.setAttribute('aria-label', post.author + ' 프로필 보기');
@@ -203,25 +321,8 @@ function makeCard(post, inFeed = false) {
   const captionAuthor = document.createElement('strong');
   captionAuthor.textContent = post.author;
   caption.append(captionAuthor, post.caption);
-  const media = mediaFor(post);
   const mediaContainer = card.querySelector('.media');
-  mediaContainer.append(media);
-  if (post.kind === 'video') {
-    const expand = document.createElement('button');
-    expand.type = 'button';
-    expand.className = inFeed ? 'video-expand video-expand-feed' : 'video-expand';
-    expand.textContent = '크게 재생';
-    expand.onclick = () => openVideo(post, media);
-    mediaContainer.append(expand);
-    if (inFeed && videoObserver) {
-      media.controls = false;
-      media.defaultMuted = true;
-      media.muted = true;
-      media.loop = true;
-      feedVideos.set(media, 0);
-      videoObserver.observe(media);
-    }
-  }
+  showGallery(mediaContainer, post.mediaItems || [post], (item, index) => postMedia(post, item, index, inFeed));
   time.dateTime = post.date;
   time.textContent = postTimeLabel.format(new Date(post.date));
   remove.hidden = !post.own;
@@ -229,22 +330,6 @@ function makeCard(post, inFeed = false) {
   function paintLike() {
     like.textContent = (post.liked ? '♥' : '♡') + ' 좋아요 ' + (post.likes + Number(post.liked));
     like.setAttribute('aria-pressed', String(post.liked));
-  }
-
-  function paintComments() {
-    const open = openComments.has(post.id);
-    toggle.textContent = '댓글 ' + post.comments.length;
-    toggle.setAttribute('aria-expanded', String(open));
-    comments.hidden = !open;
-    if (!open) return;
-    const rows = post.comments.map(({ author, body }) => {
-      const line = document.createElement('p');
-      const name = document.createElement('strong');
-      name.textContent = author;
-      line.append(name, '  ' + body);
-      return line;
-    });
-    list.replaceChildren(...rows);
   }
 
   like.onclick = async () => {
@@ -258,27 +343,8 @@ function makeCard(post, inFeed = false) {
     paintLike();
     savePosts();
   };
-  toggle.onclick = () => {
-    if (openComments.has(post.id)) openComments.delete(post.id);
-    else openComments.add(post.id);
-    paintComments();
-  };
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const body = form.querySelector('input').value.trim();
-    if (!body) return;
-    if (shared) {
-      const submit = form.querySelector('button');
-      submit.disabled = true;
-      try { await shared.comment(post.id, body); }
-      catch { localNotice('댓글을 저장하지 못했어요. 다시 시도해 주세요.'); return; }
-      finally { submit.disabled = false; }
-    }
-    post.comments.push({ author: shared?.name() || '나', body });
-    form.reset();
-    paintComments();
-    savePosts();
-  };
+  toggle.textContent = '댓글 ' + post.comments.length;
+  toggle.onclick = () => openCommentSheet(post, toggle);
   remove.onclick = async () => {
     if (!confirm('이 게시물을 삭제할까요?')) return;
     if (shared) {
@@ -288,15 +354,16 @@ function makeCard(post, inFeed = false) {
       finally { remove.disabled = false; }
     }
     posts = posts.filter((entry) => entry.id !== post.id);
-    URL.revokeObjectURL(urls.get(post.id));
-    urls.delete(post.id);
-    openComments.delete(post.id);
+    for (const [key, url] of urls) {
+      if (!key.startsWith(post.id + ':')) continue;
+      URL.revokeObjectURL(url);
+      urls.delete(key);
+    }
     if (postDetail.open) postDetail.close();
     savePosts();
     render();
   };
   paintLike();
-  paintComments();
   return card;
 }
 
@@ -421,56 +488,67 @@ function renderCalendar(container, today = new Date()) {
   days.scrollLeft = days.clientWidth * 2;
 }
 
-function validate(file) {
-  if (!file || !file.size) return '사진 또는 동영상을 선택해 주세요.';
-  if (file.size > 50_000_000) return '50MB 이하 파일을 선택해 주세요.';
-  if (!/^(image|video)\//.test(file.type)) return '사진 또는 동영상 파일만 올릴 수 있어요.';
+function validate(files) {
+  if (!files.length || files.some((file) => !file.size)) return '사진 또는 동영상을 선택해 주세요.';
+  if (files.length > 10) return '게시물 하나에 최대 10개까지 올릴 수 있어요.';
+  if (files.some((file) => file.size > 50_000_000)) return '각 사진과 동영상은 50MB 이하로 선택해 주세요.';
+  if (files.some((file) => !/^(image|video)\//.test(file.type))) return '사진 또는 동영상 파일만 올릴 수 있어요.';
   return '';
 }
 
 function clearPreview() {
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  previewUrl = undefined;
+  previewUrls.forEach((url) => URL.revokeObjectURL(url));
+  previewUrls = [];
   get('file-preview').replaceChildren();
 }
 
 fileInput.onchange = () => {
   clearPreview();
-  const file = fileInput.files[0];
-  const error = file ? validate(file) : '';
+  const files = [...fileInput.files];
+  const error = files.length ? validate(files) : '';
   if (error) {
     localNotice(error);
     fileInput.value = '';
   }
-  if (!file || error) return;
+  if (!files.length || error) return;
   localNotice('');
-  previewUrl = URL.createObjectURL(file);
-  get('file-preview').append(mediaNode(file.type.split('/')[0], previewUrl));
+  previewUrls = files.map((file) => URL.createObjectURL(file));
+  showGallery(get('file-preview'), files, (file, index) => mediaNode(file.type.split('/')[0], previewUrls[index]));
   composer.showModal();
   syncFeedVideo();
 };
 
 upload.onsubmit = async (event) => {
   event.preventDefault();
-  const file = fileInput.files[0];
-  const error = validate(file);
+  const files = [...fileInput.files];
+  const error = validate(files);
   get('upload-error').textContent = error;
   if (error) return;
   const draft = {
     id: self.crypto.randomUUID?.() ?? String(Date.now()) + Math.random(),
-    author: shared?.name() || '나', own: true, date: new Date().toISOString(), kind: file.type.split('/')[0],
-    caption: get('caption').value.trim(), blob: file, likes: 0, liked: false, comments: [],
+    author: shared?.name() || '나', own: true, date: new Date().toISOString(), kind: files[0].type.split('/')[0],
+    caption: get('caption').value.trim(), likes: 0, liked: false, comments: [],
+    mediaItems: files.map((blob) => ({ blob, kind: blob.type.split('/')[0] })),
   };
   if (shared) {
     const submit = upload.querySelector('button[type="submit"]');
+    const close = upload.querySelector('[data-close]');
     submit.disabled = true;
+    close.disabled = true;
+    composer.oncancel = (event) => event.preventDefault();
+    submit.textContent = '올리는 중…';
     try {
       const published = await shared.publish(draft);
       posts.unshift(published);
     } catch (failure) {
       get('upload-error').textContent = failure.userMessage || '게시물을 올리지 못했어요. 다시 시도해 주세요.';
       return;
-    } finally { submit.disabled = false; }
+    } finally {
+      submit.disabled = false;
+      close.disabled = false;
+      composer.oncancel = null;
+      submit.textContent = '앨범에 올리기';
+    }
   } else {
     posts.unshift(draft);
   }
@@ -496,15 +574,19 @@ get('reset').onclick = () => {
   if (!confirm('이 브라우저의 체험 게시물과 댓글을 모두 지울까요?')) return;
   for (const url of urls.values()) URL.revokeObjectURL(url);
   urls.clear();
-  openComments.clear();
   posts = samplePosts();
   savePosts();
   render();
 };
 window.addEventListener('hashchange', () => {
+  if (commentsSheet.open) commentsSheet.close();
   if (postDetail.open) postDetail.close();
   render();
 });
+commentsSheet.onclose = () => {
+  commentPost = undefined;
+  syncFeedVideo();
+};
 postDetail.onclose = () => {
   get('post-detail-body').replaceChildren();
   syncFeedVideo();
@@ -619,7 +701,7 @@ function enablePullRefresh() {
   let start;
   const threshold = 75;
   const ready = () => !get('family-layout').hidden && currentView() === 'feed' &&
-    !composer.open && !postDetail.open && !videoPlayer.open &&
+    !composer.open && !postDetail.open && !videoPlayer.open && !commentsSheet.open &&
     !get('approval-panel').open && !get('settings-panel').open && !get('name-editor').open &&
     !get('participants-panel').open && !get('activity-panel').open;
   document.addEventListener('touchstart', (event) => {
