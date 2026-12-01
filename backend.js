@@ -40,7 +40,7 @@ window.FAMILY_BACKEND = (() => {
   async function refresh() {
     const [posts, comments, likes, members] = await Promise.all([
       rows('posts', 'id,author_id,created_at,caption,media_path,media_kind,extra_media,members!posts_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
-      rows('comments', 'id,post_id,body,members!comments_author_id_fkey(display_name)', 'created_at', 'id'),
+      rows('comments', 'id,post_id,reply_to,body,members!comments_author_id_fkey(display_name,avatar_path)', 'created_at', 'id'),
       rows('likes', 'post_id,member_id', 'post_id', 'member_id'),
       rows('members', 'id,display_name,avatar_path', 'display_name', 'id'),
     ]);
@@ -53,7 +53,10 @@ window.FAMILY_BACKEND = (() => {
       comments: [], liked: false, likes: 0,
     }]));
     for (const comment of comments) {
-      mapped.get(comment.post_id)?.comments.push({ author: comment.members.display_name, body: comment.body });
+      mapped.get(comment.post_id)?.comments.push({
+        id: comment.id, replyTo: comment.reply_to, author: comment.members.display_name,
+        avatarPath: comment.members.avatar_path, body: comment.body,
+      });
     }
     for (const like of likes) {
       const post = mapped.get(like.post_id);
@@ -449,8 +452,11 @@ window.FAMILY_BACKEND = (() => {
     }
   }
 
-  function comment(postId, body) {
-    return unwrap(client.from('comments').insert({ post_id: postId, author_id: member.id, body }));
+  async function comment(postId, body, replyTo) {
+    const saved = await unwrap(client.from('comments').insert({
+      post_id: postId, author_id: member.id, body, reply_to: replyTo,
+    }).select('id').single());
+    return { id: saved.id, replyTo, author: member.display_name, avatarPath: member.avatar_path, body };
   }
 
   return {

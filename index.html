@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title>가족스타그램</title>
-  <link rel="stylesheet" href="style.css?v=gallery1">
+  <link rel="stylesheet" href="style.css?v=replies1">
   <link rel="manifest" href="app.webmanifest?v=brand2">
   <link rel="icon" href="family-logo-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="family-logo-180.png">
@@ -111,6 +111,7 @@
   <dialog id="comments-sheet" aria-labelledby="comments-title">
     <div class="dialog-head"><h2 id="comments-title">댓글</h2><button class="plain close" type="button" aria-label="댓글 닫기" data-close>×</button></div>
     <div class="comment-list" id="sheet-comments"></div>
+    <div id="reply-context" hidden><span id="reply-label"></span><button id="cancel-reply" type="button" class="plain">취소</button></div>
     <form class="comment-form" id="sheet-comment-form"><input aria-label="댓글 내용" placeholder="댓글 남기기" maxlength="500" required><button class="primary">등록</button></form>
     <p id="sheet-comment-error" class="error" role="status"></p>
   </dialog>
@@ -134,7 +135,7 @@
   <script defer src="supabase-sdk.js"></script>
   <script defer src="config.js?v=2"></script>
   <script defer src="push-client.js"></script>
-  <script defer src="backend.js?v=gallery1"></script>
-  <script defer src="app.js?v=gallery1"></script>
+  <script defer src="backend.js?v=replies1"></script>
+  <script defer src="app.js?v=replies1"></script>
 </body>
 </html>

@@ -36,7 +36,7 @@ function samplePosts() {
     id: 'picnic', author: '엄마', date: '2026-11-22T11:00:00+09:00',
     kind: 'image', src: '__PICNIC__', own: false, likes: 3, liked: false,
     caption: '한강에 돗자리 펴고 간식 먹은 날. 바람이 조금 차도 같이 나오니 좋더라.',
-    comments: [{ author: '아빠', body: '귤 챙겨 가길 잘했지 🍊' }],
+    comments: [{ id: 'picnic-comment', author: '아빠', body: '귤 챙겨 가길 잘했지 🍊' }],
   }];
 }
 
@@ -260,14 +260,56 @@ function openCommentSheet(post, toggle) {
   const list = get('sheet-comments');
   const error = get('sheet-comment-error');
   const submit = form.querySelector('button');
+  const input = form.querySelector('input');
+  const replyContext = get('reply-context');
+  let replyTo = null;
+  function chooseReply(comment) {
+    replyTo = comment?.id || null;
+    replyContext.hidden = !replyTo;
+    get('reply-label').textContent = replyTo ? comment.author + ' 님에게 답글 작성 중' : '';
+    input.placeholder = replyTo ? '답글 남기기' : '댓글 남기기';
+    input.setAttribute('aria-label', replyTo ? '답글 내용' : '댓글 내용');
+    submit.textContent = replyTo ? '답글 등록' : '등록';
+  }
   function paint() {
-    const rows = post.comments.map(({ author, body }) => {
-      const line = document.createElement('p');
+    const byParent = new Map();
+    const ids = new Set(post.comments.map((entry) => entry.id).filter(Boolean));
+    for (const comment of post.comments) {
+      const parent = ids.has(comment.replyTo) ? comment.replyTo : null;
+      if (!byParent.has(parent)) byParent.set(parent, []);
+      byParent.get(parent).push(comment);
+    }
+    const rows = [];
+    const stack = (byParent.get(null) || []).map((comment) => [comment, 0]).reverse();
+    while (stack.length) {
+      const [comment, depth] = stack.pop();
+      const line = document.createElement('article');
+      const header = document.createElement('div');
+      const avatar = document.createElement('span');
       const name = document.createElement('strong');
-      name.textContent = author;
-      line.append(name, '  ' + body);
-      return line;
-    });
+      const content = document.createElement('p');
+      line.className = 'sheet-comment' + (depth ? ' sheet-reply' : '');
+      if (depth > 1) line.className += ' sheet-reply-deep';
+      header.className = 'sheet-comment-author';
+      avatar.className = 'avatar';
+      avatar.setAttribute('aria-hidden','true');
+      setAvatar(avatar, comment.author, comment.avatarPath);
+      name.textContent = comment.author;
+      content.textContent = comment.body;
+      header.append(avatar, name);
+      line.append(header, content);
+      if (comment.id) {
+        const reply = document.createElement('button');
+        reply.className = 'plain reply-button';
+        reply.type = 'button';
+        reply.textContent = '답글 달기';
+        reply.onclick = () => { chooseReply(comment); input.focus(); };
+        line.append(reply);
+        const children = byParent.get(comment.id) || [];
+        for (let index = children.length - 1; index >= 0; index--) stack.push([children[index], depth + 1]);
+      }
+      rows.push(line);
+    }
     if (!rows.length) {
       const empty = document.createElement('p');
       empty.textContent = '아직 댓글이 없어요.';
@@ -276,22 +318,28 @@ function openCommentSheet(post, toggle) {
     list.replaceChildren(...rows);
   }
   form.reset();
+  chooseReply(null);
+  get('cancel-reply').onclick = () => { chooseReply(null); input.focus(); };
   submit.disabled = false;
   error.textContent = '';
   paint();
   form.onsubmit = async (event) => {
     event.preventDefault();
-    const body = form.querySelector('input').value.trim();
+    const body = input.value.trim();
     if (!body || submit.disabled) return;
     submit.disabled = true;
     error.textContent = '';
     try {
-      if (shared) await shared.comment(post.id, body);
-      post.comments.push({ author: shared?.name() || '나', body });
+      const parent = replyTo;
+      const saved = shared ? await shared.comment(post.id, body, parent) : {
+        id: self.crypto.randomUUID?.() || String(Date.now()), replyTo: parent, author: '나', body,
+      };
+      post.comments.push(saved);
       toggle.textContent = '댓글 ' + post.comments.length;
       savePosts();
       if (commentPost !== post) return;
       form.reset();
+      chooseReply(null);
       paint();
       list.scrollTop = list.scrollHeight;
     } catch {

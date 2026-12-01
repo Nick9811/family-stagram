@@ -190,6 +190,14 @@ dialog::backdrop{background:#1c1424a8}
 #comments-sheet[open]{display:flex;flex-direction:column;overflow:hidden;animation:comments-rise .2s ease-out}
 #comments-sheet .dialog-head,#comments-sheet .comment-form{flex:none}
 #sheet-comments{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain}
+#comments-sheet{width:100%;max-width:none}
+.sheet-comment{padding:.85rem 0;border-bottom:1px solid var(--line)}
+.sheet-comment-author{display:flex;align-items:center;gap:.65rem;margin-bottom:.45rem}
+.sheet-comment-author .avatar{width:2rem;height:2rem;font-size:.82rem}
+.sheet-reply{margin-left:1.25rem;border-left:2px solid #e9dfee;padding-left:.75rem}
+.sheet-reply-deep{margin-left:2.25rem}
+.reply-button{font-size:.8rem;min-height:34px;text-decoration:none;font-weight:700}
+#reply-context{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.3rem .65rem;background:#f4effa;border-radius:.5rem;font-size:.85rem}
 @keyframes comments-rise{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){#comments-sheet[open]{animation:none}}
 
